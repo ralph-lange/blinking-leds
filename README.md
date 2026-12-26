@@ -1,130 +1,74 @@
 # blinking-leds
 
-A compact, headless IoT example for GPIO access and MQTT control on a **Raspberry Pi Zero 2 WH** using Python (`gpiozero` and `paho-mqtt`), managed as a non-root `systemd` user service.
+A compact, headless example for GPIO access and MQTT control on a **Raspberry Pi Zero 2 W** using Python (`gpiozero` and `paho-mqtt`) and a [Mosquitto](https://mosquitto.org/) MQTT Server, managed as a non-root `systemd` user service.
 
-## Hardware & Wiring
+## Hardware and Wiring
 
-* **Board:** Raspberry Pi Zero 2 WH (Raspberry Pi OS Lite)
-* **LED 1:** GPIO 17 (`LED(17)`)
-* **LED 2:** GPIO 27 (`LED(27)`)
-* **Button:** GPIO 22 (`Button(22)`, internal pull-down, active-high)
+* **Board:** Raspberry Pi Zero 2 W with [Raspberry Pi OS Lite](https://www.raspberrypi.com/software/)
+* **LED 1:** GPIO 17
+* **LED 2:** GPIO 27
+* **Button:** GPIO 22 (internal pull-down)
 
-## Setup Procedure
+![Circuit Diagram](circuit.png)
 
-### 1. Prepare the User Account and GPIO Access
+## Setup
 
-Ensure your user belongs to the `gpio` group and re-login if needed:
+Log in to the Raspberry Pi via SSH: `ssh <user>@<hostname-of-pi>`
 
-```bash
-groups
-sudo usermod -aG gpio "$USER"
+### 1. Enable GPIO Access
 
-```
+Add your user to the `gpio` group with `sudo usermod -aG gpio "$USER"`, then log in again.
 
-Verify GPIO device nodes are accessible:
+### 2. Install Packages and Configure Mosquitto
 
-```bash
-ls -l /dev/gpiomem /dev/gpiochip* 2>/dev/null
+Install the MQTT broker and its command-line clients: `sudo apt install mosquitto mosquitto-clients`
 
-```
+Install the necessary Python packages: `sudo apt install python3-gpiozero python3-paho-mqtt`
 
-### 2. Configure Mosquitto for LAN Access (Anonymous)
+To allow anonymous access from the local LAN, create `/etc/mosquitto/conf.d/local.conf` with these two lines:
 
-Configure `/etc/mosquitto/conf.d/local.conf` so Mosquitto listens on port `1883` across all interfaces with anonymous access enabled:
-
-```ini
+```conf
 listener 1883 0.0.0.0
 allow_anonymous true
-
 ```
 
-Validate the configuration, restart the broker, and confirm the socket binding:
+Enable and start the MQTT broker: `sudo systemctl enable --now mosquitto`
 
-```bash
-sudo mosquitto -c /etc/mosquitto/mosquitto.conf -t
-sudo systemctl restart mosquitto
-ss -tlnp | grep 1883
+### 3. Clone and Test the Project
 
-```
+Clone the repository: `git clone https://github.com/ralph-lange/blinking-leds.git ~/blinking-leds`
 
-Expected output includes `0.0.0.0:1883` (and optionally `[::]:1883`).
+Run the script: `python3 ~/blinking-leds/blinking-leds.py`
 
-### 3. Clone and Place the Project
+Both LEDs should blink at a rate of 1 Hz. If you hold the button, the second LED should switch to 5 Hz.
 
-Clone the repository into `~/blinking-leds`:
+Stop the script with `Ctrl+C`.
 
-```bash
-git clone https://github.com/ralph-lange/blinking-leds.git ~/blinking-leds
-cd ~/blinking-leds
+### 4. Install the User Service
 
-```
-
-### 4. Test the Python Script Manually
-
-Check syntax and imports before wiring up auto-start:
-
-```bash
-/usr/bin/python3 -m py_compile ~/blinking-leds/blinking-leds.py
-/usr/bin/python3 -c "import gpiozero, paho.mqtt.client; print('OK')"
-
-```
-
-Run the script with unbuffered output to verify MQTT connectivity, button events, and LED behavior (including any shared `mode` state across threads):
-
-```bash
-cd ~/blinking-leds
-PYTHONUNBUFFERED=1 /usr/bin/python3 ~/blinking-leds/blinking-leds.py
-
-```
-
-### 5. Install, Symlink, and Enable the User Service
-
-Using the `blinking-leds.service` file included in the repository:
+Link and start the service, and enable lingering so that it starts at boot and keeps running after logout:
 
 ```bash
 mkdir -p ~/.config/systemd/user
-rm -f ~/.config/systemd/user/blinking_leds.service
 ln -sfn ~/blinking-leds/blinking-leds.service ~/.config/systemd/user/blinking-leds.service
 systemctl --user daemon-reload
 systemctl --user enable --now blinking-leds.service
-
-```
-
-Enable lingering so the user service stays active after SSH logout and starts on headless boot:
-
-```bash
 sudo loginctl enable-linger "$USER"
-loginctl show-user "$USER" -p Linger
-
 ```
 
-### 6. Verification & Troubleshooting
+## Control via MQTT
 
-Check the symlink target and service status:
+Install a Mosquitto client on your computer, using the installers from [mosquitto.org/download](https://mosquitto.org/download/) or `sudo apt install mosquitto-clients` on Debian/Ubuntu.
 
-```bash
-readlink -f ~/.config/systemd/user/blinking-leds.service
-systemctl --user status blinking-leds.service --no-pager
+Change the frequency of LED 1, e.g., to 7 Hz: `mosquitto_pub -h <hostname-of-pi> -t pi/led1 -m 7`
 
-```
+The value is the frequency in Hz; `0` turns the LED off and `100` or more turns it on permanently.
 
-Inspect logs if the service exits (for example with exit code `2` from Python):
+LED 2 blinks at 1 Hz, or at 5 Hz while the button is pressed. Its frequency is published on `pi/led2`.
 
-```bash
-journalctl --user -u blinking-leds.service -n 50 --no-pager
-sudo journalctl -u "user@$(id -u).service" -n 50 --no-pager
-
-```
-
-Test MQTT from the Pi and from another machine on the LAN:
-
-```bash
-mosquitto_sub -h 127.0.0.1 -p 1883 -t 'test/local' -v
-mosquitto_pub -h raspi-zero2w -t pi/led1 -m 7
-
-```
+To retrieve the current frequency of LED 2, use: `mosquitto_sub -h <hostname-of-pi> -t pi/led2`
 
 ## Notes
 
-* Anonymous MQTT access is convenient for local lab/LAN experiments, but restrict it or move back to authentication if the broker is ever exposed beyond your trusted network.
-* If GPIO permissions or boot ordering ever become unreliable in a user session, migrate to a system unit under `/etc/systemd/system/` with `User=<username>` and `After=network-online.target mosquitto.service`.
+* Anonymous MQTT access is only suitable for a trusted network. Enable authentication if the broker is exposed beyond it.
+* If GPIO permissions or boot ordering are unreliable in the user session, use a system unit in `/etc/systemd/system/` with `User=<username>` and `After=network-online.target mosquitto.service`.
