@@ -5,9 +5,9 @@ A compact, headless example for GPIO access and MQTT control on a **Raspberry Pi
 ## Hardware and Wiring
 
 * **Board:** Raspberry Pi Zero 2 W with [Raspberry Pi OS Lite](https://www.raspberrypi.com/software/)
-* **LED 1:** GPIO 17
-* **LED 2:** GPIO 27
-* **Button:** GPIO 22 (internal pull-down)
+* **LED 1:** At GPIO 17 with 330 Ohm resistor
+* **LED 2:** At GPIO 27 with 330 Ohm resistor
+* **Button:** Connected from 3.3 V to GPIO 22 (with internal pull-down enabled)
 
 ![Circuit Diagram](circuit.png)
 
@@ -23,16 +23,16 @@ Add your user to the `gpio` group with `sudo usermod -aG gpio "$USER"`, then log
 
 Install the MQTT broker and its command-line clients: `sudo apt install mosquitto mosquitto-clients`
 
-Install the necessary Python packages: `sudo apt install python3-gpiozero python3-paho-mqtt`
+Install the necessary Python packages: `sudo apt install python3-gpiozero python3-paho-mqtt` (`paho-mqtt` 2.0 or later is required)
 
-To allow anonymous access from the local LAN, create `/etc/mosquitto/conf.d/local.conf` with these two lines:
+To allow anonymous access from the LAN, create `/etc/mosquitto/conf.d/local.conf` with these two lines:
 
 ```conf
 listener 1883 0.0.0.0
 allow_anonymous true
 ```
 
-Enable and start the MQTT broker: `sudo systemctl enable --now mosquitto`
+Restart the MQTT broker to apply the configuration: `sudo systemctl restart mosquitto`
 
 ### 3. Clone and Test the Project
 
