@@ -28,6 +28,9 @@ def blink_led2():
         led2.on(); time.sleep(half)
         led2.off(); time.sleep(half)
 
+def on_connect(client, userdata, flags, reason_code, properties):
+    client.subscribe("pi/led1")
+
 def on_message(client, userdata, msg):
     global mode
     try:
@@ -38,9 +41,9 @@ def on_message(client, userdata, msg):
         pass
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+client.on_connect = on_connect
 client.on_message = on_message
 client.connect("localhost", 1883)
-client.subscribe("pi/led1")
 
 threading.Thread(target=blink_led1, daemon=True).start()
 threading.Thread(target=blink_led2, daemon=True).start()
