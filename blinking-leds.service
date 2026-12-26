@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi Zero 2W MQTT Blinking LEDs and Button Controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/blinking-leds
+ExecStart=/usr/bin/python3 blinking-leds.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
