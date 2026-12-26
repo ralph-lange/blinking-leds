@@ -1,6 +1,6 @@
 [Unit]
 Description=Pi Zero 2W MQTT Blinking LEDs and Button Controller
-After=network-online.target
+After=network-online.target mosquitto.service
 Wants=network-online.target
 
 [Service]
